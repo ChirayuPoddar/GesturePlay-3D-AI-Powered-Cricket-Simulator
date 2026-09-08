@@ -26,7 +26,7 @@ html, body {
 /* Webcam overlay in corner */
 #webcamOverlay {
     position: fixed;
-    bottom: 20px;
+    bottom: 95px;
     right: 20px;
     width: 240px;
     height: 180px;

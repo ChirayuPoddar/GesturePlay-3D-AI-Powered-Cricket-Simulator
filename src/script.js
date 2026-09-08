@@ -1,30 +1,30 @@
 // DAY 1 QUICK WINS: New Architecture Modules
-import ConfigManager from './core/ConfigManager.js?v=54';
-import EventBus from './core/EventBus.js';
-import PerformanceMonitor from './ui/PerformanceMonitor.js?v=54';
-import ShotClassifier from './gameplay/ShotClassifier.js?v=54';
+import ConfigManager from './core/ConfigManager.js?v=86';
+import EventBus from './core/EventBus.js?v=86';
+import PerformanceMonitor from './ui/PerformanceMonitor.js?v=86';
+import ShotClassifier from './gameplay/ShotClassifier.js?v=86';
 
 // 1. Import Core Engine Architecture Modules
-import { GameEngine } from './core/engine.js?v=54';
-import { GameScene } from './core/scene.js?v=54';
+import { GameEngine } from './core/engine.js?v=86';
+import { GameScene } from './core/scene.js?v=86';
 
 // 2. Import All Environment/Scenery Modules
-import EnvironmentCamera from './environment/camera.js?v=54';
-import EnvironmentLights from './environment/lights.js?v=54';
-import EnvironmentSky from './environment/sky.js?v=54';
-import EnvironmentGround from './environment/ground.js?v=54';
-import EnvironmentWickets from './environment/wickets.js?v=54';
-import EnvironmentHand from './environment/hand.js?v=58';
-import EnvironmentBall from './environment/ball.js?v=58';
-import EnvironmentStadium from './environment/stadium.js?v=65';
-import EnvironmentPlayers from './environment/players.js?v=54';
+import EnvironmentCamera from './environment/camera.js?v=86';
+import EnvironmentLights from './environment/lights.js?v=86';
+import EnvironmentSky from './environment/sky.js?v=86';
+import EnvironmentGround from './environment/ground.js?v=86';
+import EnvironmentWickets from './environment/wickets.js?v=86';
+import EnvironmentHand from './environment/hand.js?v=92';
+import EnvironmentBall from './environment/ball.js?v=92';
+import EnvironmentStadium from './environment/stadium.js?v=86';
+import EnvironmentPlayers from './environment/players/index.js?v=86';
 
 // Upgraded Scoreboard UI Import
-import GameUI from './ui/scoreboard.js?v=54';
+import GameUI from './ui/scoreboard/index.js?v=86';
 
 // Import newly created UI Modules
-import LiveFieldRadar from './ui/radar.js?v=54';
-import PauseMenu from './ui/pauseMenu.js?v=54';
+import LiveFieldRadar from './ui/radar.js?v=86';
+import PauseMenu from './ui/pauseMenu.js?v=86';
 
 window.isDayMode = true;
 

@@ -10,6 +10,12 @@ export default class EnvironmentStadium {
     }
 
     setup(onProgress = null) {
+        // Ensure diagnostic UI element is cleaned up if present
+        const existingDiag = document.getElementById("stadiumDiagDiv");
+        if (existingDiag) {
+            existingDiag.remove();
+        }
+
         return new Promise((resolve, reject) => {
             BABYLON.SceneLoader.ImportMesh(
                 "",
@@ -28,7 +34,7 @@ export default class EnvironmentStadium {
                         };
 
                         const applyCrowdTexture = (mat, uScale = 24.0) => {
-                            const crowdTex = new BABYLON.Texture("./assets/stadium_crowd.png?v=65", this.scene);
+                            const crowdTex = new BABYLON.Texture("./assets/stadium_crowd.png", this.scene);
                             crowdTex.hasAlpha = true;
                             crowdTex.uScale = uScale;
                             crowdTex.vScale = 1.0;
@@ -159,44 +165,6 @@ export default class EnvironmentStadium {
                         stadiumRoot.scaling = new BABYLON.Vector3(0.503, 0.503, 0.503);
 
                         console.log("Successfully loaded new stadium.glb and textured the seats.");
-
-                        // Diagnostic UI Overlay
-                        try {
-                            const diagDiv = document.createElement("div");
-                            diagDiv.id = "stadiumDiagDiv";
-                            diagDiv.style.position = "absolute";
-                            diagDiv.style.top = "120px";
-                            diagDiv.style.left = "20px";
-                            diagDiv.style.padding = "12px";
-                            diagDiv.style.backgroundColor = "rgba(5, 15, 35, 0.95)";
-                            diagDiv.style.color = "#00ffcc";
-                            diagDiv.style.fontFamily = "monospace";
-                            diagDiv.style.fontSize = "12px";
-                            diagDiv.style.zIndex = "10005";
-                            diagDiv.style.borderRadius = "6px";
-                            diagDiv.style.border = "2px solid #00ffcc";
-                            diagDiv.style.width = "450px";
-                            diagDiv.innerHTML = "<b>🏟️ TARGET MATERIAL DIAGNOSTICS:</b><br>";
-                            
-                            this.scene.materials.forEach(mat => {
-                                const name = mat.name;
-                                const lowerName = name.toLowerCase();
-                                if (lowerName.includes("stand text")) {
-                                    const className = mat.getClassName ? mat.getClassName() : "Unknown";
-                                    const hasAlbedo = mat.albedoTexture ? "YES" : "NO";
-                                    const hasDiffuse = mat.diffuseTexture ? "YES" : "NO";
-                                    let colInfo = "N/A";
-                                    if (mat.albedoColor) colInfo = `albedo=${mat.albedoColor.toHexString()}`;
-                                    else if (mat.diffuseColor) colInfo = `diffuse=${mat.diffuseColor.toHexString()}`;
-                                    diagDiv.innerHTML += `• <b>${name}</b> (${className}):<br>` +
-                                                         `  - albedoTex: ${hasAlbedo}, diffuseTex: ${hasDiffuse}<br>` +
-                                                         `  - Color: ${colInfo}<br>`;
-                                }
-                            });
-                            document.body.appendChild(diagDiv);
-                        } catch (diagErr) {
-                            console.error("Failed to build diagnostic overlay:", diagErr);
-                        }
 
                         resolve();
                     } catch (err) {

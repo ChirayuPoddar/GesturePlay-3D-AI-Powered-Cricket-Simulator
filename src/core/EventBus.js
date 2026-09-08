@@ -41,6 +41,7 @@ export default class EventBus {
     AUDIO_COMMENTARY:'audio.commentary',
     ANALYTICS_SESSION: 'analytics.session',
     ANALYTICS_DELIVERY:'analytics.delivery',
+    BATTING_STATE_UPDATED: 'batting.state.updated',
   };
 
   /**

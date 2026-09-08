@@ -1,15 +1,15 @@
 // src/gameManager.js
-import { GameEngine } from './core/engine.js';
-import { GameScene } from './core/scene.js';
-import EnvironmentCamera from './environment/camera.js';
-import EnvironmentLights from './environment/lights.js';
-import EnvironmentSky from './environment/sky.js';
-import EnvironmentGround from './environment/ground.js';
-import EnvironmentStadium from './environment/stadium.js';
-import EnvironmentWickets from './environment/wickets.js';
-import EnvironmentHand from './environment/hand.js';
-import EnvironmentBall from './environment/ball.js';
-import GameUI from './ui/scoreboard.js';
+import { GameEngine } from './core/engine.js?v=86';
+import { GameScene } from './core/scene.js?v=86';
+import EnvironmentCamera from './environment/camera.js?v=86';
+import EnvironmentLights from './environment/lights.js?v=86';
+import EnvironmentSky from './environment/sky.js?v=86';
+import EnvironmentGround from './environment/ground.js?v=86';
+import EnvironmentStadium from './environment/stadium.js?v=86';
+import EnvironmentWickets from './environment/wickets.js?v=86';
+import EnvironmentHand from './environment/hand.js?v=86';
+import EnvironmentBall from './environment/ball.js?v=86';
+import GameUI from './ui/scoreboard.js?v=86';
 
 export default class GameManager {
     constructor(canvasId) {

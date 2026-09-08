@@ -1,5 +1,5 @@
-import { TIMING_COLUMNS_COUNT, getTimingLabelStyles } from './constants.js';
-import { drawWagonWheel } from './wagonWheel.js';
+import { TIMING_COLUMNS_COUNT, getTimingLabelStyles } from './constants.js?v=86';
+import { drawWagonWheel } from './wagonWheel.js?v=86';
 
 export function showTimingMeter(ui, timingDiff, timingText, noSwing = false, outcomeText = "", outcomeColor = "#ffffff", contactPos = null, finalPos = null) {
     if (!ui.timingMeterContainer) return;

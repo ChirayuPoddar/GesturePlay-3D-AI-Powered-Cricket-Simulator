@@ -12,6 +12,23 @@ export default class EnvironmentHand {
         this.currentX = 0.5;
         this.currentY = 0.5;
 
+        // Body landmark tracking
+        this.targetLS = { x: 0.5, y: 0.5 };
+        this.targetRS = { x: 0.5, y: 0.5 };
+        this.targetLW = { x: 0.5, y: 0.5 };
+        this.targetRW = { x: 0.5, y: 0.5 };
+        this.currentLS = { x: 0.5, y: 0.5 };
+        this.currentRS = { x: 0.5, y: 0.5 };
+        this.currentLW = { x: 0.5, y: 0.5 };
+        this.currentRW = { x: 0.5, y: 0.5 };
+
+        // Shot direction calculation
+        this.swingHistory = [];
+        this.shotVector = new BABYLON.Vector3(0, 0, -1);
+
+        // DEBUG FLAG
+        this.DEBUG_SHOT_DIRECTION = true;
+
         // Swing speed + direction tracking
         this.prevWorldX = null;
         this.prevWorldY = null;
@@ -24,9 +41,9 @@ export default class EnvironmentHand {
         this.swingSpeedDecay = 0.88; // how fast speed magnitude fades (calibrated to a challenging sweet spot)
 
         // SWING SPEED THRESHOLDS (world units/sec)
-        // Calibrate from console: gentle push ≈ 0.8, hard swing ≈ 4.0+
-        this.SWING_SLOW_MAX = 0.6;   // below this → 1/2/3 runs territory
-        this.SWING_FAST_MIN = 1.8;   // above this → boundary territory (made easier for hitting)
+        // Calibrate: gentle push ≈ 0.5, medium swing ≈ 1.5, fast swing ≈ 2.5+
+        this.SWING_SLOW_MAX = 0.5;   // below this → 1/2 runs territory
+        this.SWING_FAST_MIN = 2.5;   // above this → boundary territory (easier, more responsive)
 
         // Snappy, highly responsive tracking factor
         this.lerpFactor = 0.45;
@@ -81,6 +98,24 @@ export default class EnvironmentHand {
 
         this.handGroup.position = new BABYLON.Vector3(0, 1.2, 7.4);
 
+        // --- DEBUG VISUALIZATION ---
+        if (this.DEBUG_SHOT_DIRECTION) {
+            this.debugArrow = BABYLON.MeshBuilder.CreateLines("debugArrow", { points: [BABYLON.Vector3.Zero(), new BABYLON.Vector3(0, 0, -1)] }, this.scene);
+            this.debugArrow.parent = this.handGroup;
+            this.debugArrow.color = new BABYLON.Color3(1, 0, 0); // Red arrow
+
+            this.debugOverlay = document.createElement("div");
+            this.debugOverlay.style.position = "absolute";
+            this.debugOverlay.style.top = "10px";
+            this.debugOverlay.style.right = "10px";
+            this.debugOverlay.style.background = "rgba(0,0,0,0.7)";
+            this.debugOverlay.style.color = "lime";
+            this.debugOverlay.style.padding = "10px";
+            this.debugOverlay.style.fontFamily = "monospace";
+            this.debugOverlay.style.zIndex = "1000";
+            document.body.appendChild(this.debugOverlay);
+        }
+
         // Setup keyboard controls
         this.setupKeyboardControls();
 
@@ -105,12 +140,8 @@ export default class EnvironmentHand {
     }
 
     connectToTracker() {
-        // Even when the frontend is served via HTTPS (like GitHub Pages), we must connect to the local tracking server using 'ws' (insecure).
-        // Since the local Python tracking server does not have an SSL certificate, a 'wss' connection will fail with SSL handshake errors.
-        // Modern web browsers permit ws://localhost and ws://127.0.0.1 connections from secure HTTPS origins.
-        // We alternate between 127.0.0.1 and localhost to handle IPv4/IPv6 loopback resolutions (e.g., if localhost resolves to IPv6 ::1, which the Python server bound to 0.0.0.0 might not listen on).
-        const host = this.reconnectAttempts % 2 === 0 ? "127.0.0.1" : "localhost";
-        const wsURL = `ws://${host}:8765`;
+        const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+        const wsURL = `${protocol}://localhost:8765`;
         
         try {
             this.socket = new WebSocket(wsURL);
@@ -131,6 +162,11 @@ export default class EnvironmentHand {
                         this.targetX = data.x;
                         this.targetY = data.y;
                     }
+                    if (data.ls) this.targetLS = { x: data.ls[0], y: data.ls[1] };
+                    if (data.rs) this.targetRS = { x: data.rs[0], y: data.rs[1] };
+                    if (data.lw) this.targetLW = { x: data.lw[0], y: data.lw[1] };
+                    if (data.rw) this.targetRW = { x: data.rw[0], y: data.rw[1] };
+                    
                     // Read speed + signed velocity from tracker
                     if (data.speed !== undefined) this.trackerSpeed = data.speed;
                     if (data.vx    !== undefined) this.trackerVX    = data.vx;  // camera-space vx
@@ -191,75 +227,138 @@ export default class EnvironmentHand {
             this.currentY += (this.targetY - this.currentY) * this.lerpFactor;
         }
 
-        const mirroredX = 1.0 - this.currentX;
+        // Smooth landmark targets
+        if (!this.keyboardMode) {
+            this.currentLS.x += (this.targetLS.x - this.currentLS.x) * this.lerpFactor;
+            this.currentLS.y += (this.targetLS.y - this.currentLS.y) * this.lerpFactor;
+            this.currentRS.x += (this.targetRS.x - this.currentRS.x) * this.lerpFactor;
+            this.currentRS.y += (this.targetRS.y - this.currentRS.y) * this.lerpFactor;
+        }
 
-        const calculatedX = this.bounds.minX + (mirroredX * (this.bounds.maxX - this.bounds.minX));
-
+        // tracker.py already flips the frame (cv2.flip), so we don't need to mirror it again!
+        const calculatedX = this.bounds.minX + (this.currentX * (this.bounds.maxX - this.bounds.minX));
         let calculatedY = this.bounds.maxY - (this.currentY * (this.bounds.maxY - this.bounds.minY));
 
         // CLAMPING: Ensure ball doesn't go underground
         calculatedY = Math.max(0.1, calculatedY);
 
-        this.handGroup.position.x = calculatedX;
-        this.handGroup.position.y = calculatedY;
-        this.handGroup.position.z = 7.4;
+        // --- BAT OFFSET MAPPING ---
+        // The user is holding a bat, so we map the virtual collision point to the sweet spot of the bat!
+        // The bat extends downwards and slightly forwards from the wrists.
+        const batX = calculatedX;
+        const batY = Math.max(0.1, calculatedY - 0.7); // Bat is 0.7m below hands
+        const batZ = 7.0; // Bat extends 0.4m forward from the crease (7.4)
 
-        // --- SWING SPEED + DIRECTION COMPUTATION ---
+        this.handGroup.position.x = batX;
+        this.handGroup.position.y = batY;
+        this.handGroup.position.z = batZ;
+
+        // --- BODY-RELATIVE SWING VECTOR COMPUTATION ---
+        if (!this.keyboardMode) {
+            const shoulderCenterX = (this.currentLS.x + this.currentRS.x) / 2;
+            const shoulderCenterY = (this.currentLS.y + this.currentRS.y) / 2;
+
+            const relativeX = this.currentX - shoulderCenterX;
+            const relativeY = this.currentY - shoulderCenterY;
+
+            this.swingHistory.push({ x: relativeX, y: relativeY, time: performance.now() });
+            if (this.swingHistory.length > 15) {
+                this.swingHistory.shift();
+            }
+
+            if (this.swingHistory.length > 5) {
+                const start = this.swingHistory[0];
+                const end = this.swingHistory[this.swingHistory.length - 1];
+                const dx = end.x - start.x;
+                const dy = end.y - start.y;
+                
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                if (distance > 0.015) { // Dead-zone filter for micro-jitters
+                    // dy > 0 means wrist moved DOWN (screen Y increases downwards)
+                    // Swinging down means swinging FORWARD (-Z) in cricket
+                    const forwardComponent = Math.max(0, dy); // only count downward swings as forward hits
+                    const horizontalComponent = dx;
+
+                    let vectorZ = -forwardComponent;
+                    
+                    // EXTREME HORIZONTAL AMPLIFICATION:
+                    // Increase multiplier to 7.0 so side-swings easily reach extreme Square Leg / Point.
+                    let vectorX = horizontalComponent * 7.0;
+
+                    // Dampen the forward momentum if a side-shot is detected, 
+                    // allowing the ball to travel truly SQUARE instead of always diagonal.
+                    if (Math.abs(vectorX) > forwardComponent * 0.4) {
+                        vectorZ *= 0.2; 
+                    }
+
+                    // Fallback to straight block if swing is purely horizontal
+                    if (vectorZ === 0 && Math.abs(vectorX) > 0) vectorZ = -0.1;
+
+                    const newVector = new BABYLON.Vector3(vectorX, 0, vectorZ);
+                    if (newVector.length() > 0) {
+                        newVector.normalize();
+                        // Smooth the vector to prevent sudden jumps
+                        this.shotVector = BABYLON.Vector3.Lerp(this.shotVector, newVector, 0.4);
+                    }
+                }
+            }
+        }
+
+        // --- SWING MAGNITUDE COMPUTATION (For Power) ---
         if (this.prevWorldX !== null) {
-            // Per-frame world-space deltas (world units per frame)
-            const dxWorld = calculatedX - this.prevWorldX;
-            const dyWorld = calculatedY - this.prevWorldY;
+            const dxWorld = batX - this.prevWorldX;
+            const dyWorld = batY - this.prevWorldY;
 
-            // Convert to world units/sec (assume ~60fps; actual deltaTime not available here)
             const FPS_EST = 60;
-            const wVX = dxWorld * FPS_EST;  // positive = moving right in game world
-            const wVY = dyWorld * FPS_EST;  // negative = moving down (forward swing proxy)
+            const LEVER_MULTIPLIER = 1.8; 
+            const wVX = dxWorld * FPS_EST * LEVER_MULTIPLIER;
+            const wVY = dyWorld * FPS_EST * LEVER_MULTIPLIER;
 
-            // In webcam mode, additionally scale by the tracker's own speed signal
-            // (tracker speed is in normalised camera coords/sec - remap to world scale)
-            // World X range = 6.0 units, camera X range = 1.0 → scale factor = 6.0
-            // World Y range = 5.0 units, camera Y range = 1.0 → scale factor = 5.0
             let rawSpeed;
             if (!this.keyboardMode) {
-                // Use tracker scalar speed (normalised → world scale via average 5.5)
-                rawSpeed = this.trackerSpeed * 5.5;
-                // For signed VX/VY in webcam mode, use world deltas
-                // (tracker vx/vy are in camera space; world deltas are already transformed)
+                rawSpeed = this.trackerSpeed * 5.5 * LEVER_MULTIPLIER;
             } else {
                 rawSpeed = Math.sqrt(wVX * wVX + wVY * wVY);
             }
 
-            // Peak-hold with decay so the swing registers at ball contact
             this.swingSpeed = Math.max(
                 Math.min(1.0, rawSpeed / this.SWING_FAST_MIN),
                 this.swingSpeed * this.swingSpeedDecay
             );
-
-            // Signed directional velocity (world units/sec) — peak-hold per axis
-            // Use exponential smoothing so a sudden jerk registers strongly
-            const VX_DECAY = 0.80;
-            const VY_DECAY = 0.80;
-            // Take the value with larger absolute magnitude
-            this.swingVX = Math.abs(wVX) > Math.abs(this.swingVX * VX_DECAY)
-                ? wVX : this.swingVX * VX_DECAY;
-            this.swingVY = Math.abs(wVY) > Math.abs(this.swingVY * VY_DECAY)
-                ? wVY : this.swingVY * VY_DECAY;
         }
 
-        this.prevWorldX = calculatedX;
-        this.prevWorldY = calculatedY;
+        this.prevWorldX = batX;
+        this.prevWorldY = batY;
 
         // Expose everything on the handGroup so ball.js can read at contact
         this.handGroup.swingSpeed = this.swingSpeed;  // 0-1 magnitude
-        this.handGroup.swingVX    = this.swingVX;     // world units/sec, signed
-        this.handGroup.swingVY    = this.swingVY;     // world units/sec, signed (neg=down=forward)
+        this.handGroup.shotVector = this.shotVector;  // normalized 3D BABYLON.Vector3
 
-        // Uncomment to calibrate thresholds:
-        // console.log(`swingVX:${this.swingVX.toFixed(2)} swingVY:${this.swingVY.toFixed(2)} speed:${this.swingSpeed.toFixed(2)}`);
+        // --- DEBUG VISUALIZATION UPDATE ---
+        if (this.DEBUG_SHOT_DIRECTION && this.debugOverlay && this.shotVector) {
+            this.debugOverlay.innerHTML = `
+                <b>SHOT DIRECTION DEBUG</b><br>
+                Vector X: ${this.shotVector.x.toFixed(2)}<br>
+                Vector Z: ${this.shotVector.z.toFixed(2)}<br>
+                Power: ${this.swingSpeed.toFixed(2)}<br>
+                Rel Wrist X: ${(this.swingHistory.length > 0 ? this.swingHistory[this.swingHistory.length-1].x : 0).toFixed(2)}
+            `;
+            const points = [BABYLON.Vector3.Zero(), this.shotVector.scale(2.0)];
+            this.debugArrow = BABYLON.MeshBuilder.CreateLines("debugArrow", { points: points, instance: this.debugArrow });
+        }
     }
 
     showStatusIndicator(message) {
         let statusIndicator = document.getElementById("connectionStatus");
+        
+        // Hide the "WEBCAM TRACKING ACTIVE" indicator as it's visually intrusive
+        if (message.includes("WEBCAM TRACKING ACTIVE")) {
+            if (statusIndicator) {
+                statusIndicator.style.display = "none";
+            }
+            return;
+        }
+
         if (!statusIndicator) {
             statusIndicator = document.createElement("div");
             statusIndicator.id = "connectionStatus";
@@ -277,6 +376,8 @@ export default class EnvironmentHand {
             statusIndicator.style.pointerEvents = "none";
             document.body.appendChild(statusIndicator);
         }
+        
+        statusIndicator.style.display = "block";
         statusIndicator.innerText = message;
     }
 }

@@ -1,4 +1,4 @@
-import EventBus from '../../core/EventBus.js';
+import EventBus from '../../core/EventBus.js?v=86';
 import {
     MODEL_ROTATION_OFFSET,
     MODEL_ROTATION_X,
@@ -7,10 +7,10 @@ import {
     BOWLER_SPEED,
     CHASE_SPEED,
     DEFAULT_FIELDERS
-} from './constants.js';
-import { createPlayerInstance, retargetAnimationGroup } from './setup.js';
-import { updateBowlerLogic, getBowlerRightArmNode, getBowlerRightForeArmNode, getBowlerHandPosition } from './bowler.js';
-import { updateFieldersLogic, faceTarget } from './fielder.js';
+} from './constants.js?v=86';
+import PlayerSetup from './setup.js?v=86';
+import BowlerController from './bowler.js?v=86';
+import FielderController from './fielder.js?v=86';
 
 export default class EnvironmentPlayers {
     constructor(scene, shadowGenerator) {
@@ -97,7 +97,7 @@ export default class EnvironmentPlayers {
         EventBus.on(EventBus.GAME_EVENTS.RUNS_SCORED, () => this.onDeliveryFinished());
         EventBus.on(EventBus.GAME_EVENTS.BOUNDARY_FOUR, () => this.onDeliveryFinished());
         EventBus.on(EventBus.GAME_EVENTS.BOUNDARY_SIX, () => this.onDeliveryFinished());
-
+        
         this.scene.onBeforeRenderObservable.add(() => this.update());
 
         this.resetPlayersToStart();
@@ -109,11 +109,11 @@ export default class EnvironmentPlayers {
     }
 
     createPlayerInstance(name, type, position, rotationY, scale) {
-        return createPlayerInstance(this, name, type, position, rotationY, scale);
+        return PlayerSetup.createPlayerInstance(this, name, type, position, rotationY, scale);
     }
 
     retargetAnimationGroup(sourceAnimGroup, clonedRootNode, instanceId) {
-        return retargetAnimationGroup(this, sourceAnimGroup, clonedRootNode, instanceId);
+        return PlayerSetup.retargetAnimationGroup(this, sourceAnimGroup, clonedRootNode, instanceId);
     }
 
     resetPlayersToStart() {
@@ -158,8 +158,8 @@ export default class EnvironmentPlayers {
 
         const deltaTime = this.scene.getEngine().getDeltaTime() / 1000;
 
-        updateBowlerLogic(this, deltaTime);
-        updateFieldersLogic(this, deltaTime);
+        BowlerController.update(this, deltaTime);
+        FielderController.update(this, deltaTime);
 
         this.players.forEach(player => {
             let targetY = player.startPos.y;
@@ -176,7 +176,7 @@ export default class EnvironmentPlayers {
     }
 
     faceTarget(mesh, targetPos) {
-        faceTarget(this, mesh, targetPos);
+        FielderController.faceTarget(this, mesh, targetPos);
     }
 
     onBallReset(data) {
@@ -208,14 +208,14 @@ export default class EnvironmentPlayers {
     }
 
     getBowlerRightArmNode() {
-        return getBowlerRightArmNode(this);
+        return BowlerController.getRightArmNode(this);
     }
 
     getBowlerRightForeArmNode() {
-        return getBowlerRightForeArmNode(this);
+        return BowlerController.getRightForeArmNode(this);
     }
 
     getBowlerHandPosition() {
-        return getBowlerHandPosition(this);
+        return BowlerController.getHandPosition(this);
     }
 }

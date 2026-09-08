@@ -149,7 +149,11 @@ async def broadcast_hand_data():
                         "y": hand_y,
                         "vx": round(vx, 4),
                         "vy": round(vy, 4),
-                        "speed": round(speed, 4)
+                        "speed": round(speed, 4),
+                        "ls": [float(keypoints[5][0]), float(keypoints[5][1])] if len(keypoints) > 10 else None,
+                        "rs": [float(keypoints[6][0]), float(keypoints[6][1])] if len(keypoints) > 10 else None,
+                        "lw": [float(keypoints[9][0]), float(keypoints[9][1])] if len(keypoints) > 10 else None,
+                        "rw": [float(keypoints[10][0]), float(keypoints[10][1])] if len(keypoints) > 10 else None
                     })
                     # Send with error handling
                     dead_clients = set()

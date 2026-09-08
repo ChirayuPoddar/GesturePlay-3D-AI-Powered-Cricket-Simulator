@@ -1,9 +1,9 @@
-import EventBus from '../../core/EventBus.js';
-import { BALL_DIAMETER, BOUNDARY_RADIUS, SHOT_EMOJI_MAP } from './constants.js?v=58';
-import { createBallGeometry, applyBallMaterial } from './geometry.js?v=58';
-import { updatePhysics } from './physics.js?v=58';
-import { checkBatCollision } from './collision.js?v=58';
-import { checkWicketsAndScoring } from './scoring.js?v=58';
+import EventBus from '../../core/EventBus.js?v=86';
+import { BALL_DIAMETER, BOUNDARY_RADIUS, SHOT_EMOJI_MAP } from './constants.js?v=86';
+import BallGeometry from './geometry.js?v=86';
+import BallPhysics from './physics.js?v=86';
+import BallCollision from './collision.js?v=90';
+import BallScoring from './scoring.js?v=86';
 
 export default class EnvironmentBall {
     constructor(scene, shadowGenerator) {
@@ -47,8 +47,8 @@ export default class EnvironmentBall {
         this.uiModule = uiModule;
         this.cameraModule = cameraModule;
 
-        createBallGeometry(this);
-        applyBallMaterial(this);
+        BallGeometry.create(this);
+        BallGeometry.applyMaterial(this);
 
         if (this.cameraModule) {
             this.cameraModule.setBallReference(this.ballMesh);
@@ -91,9 +91,9 @@ export default class EnvironmentBall {
 
             const deltaTime = this.scene.getEngine().getDeltaTime() / 1000;
 
-            updatePhysics(this, deltaTime);
-            checkBatCollision(this);
-            const triggeredReset = checkWicketsAndScoring(this);
+            BallPhysics.update(this, deltaTime);
+            BallCollision.checkBat(this);
+            const triggeredReset = BallScoring.checkWicketsAndScoring(this);
 
             if (!triggeredReset && this.ballMesh) {
                 this.ballMesh.position.copyFrom(this.position);

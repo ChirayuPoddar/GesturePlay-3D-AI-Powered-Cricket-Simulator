@@ -1,2 +1,2 @@
 // Forwarder module for compatibility redirecting to the nested ball structure
-export { default } from './ball/index.js?v=58';
+export { default } from './ball/index.js?v=86';

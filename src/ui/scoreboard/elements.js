@@ -1,23 +1,25 @@
 export function createDOMElements(ui, onToggleMode) {
-    // 1. Create a container for the persistent Scoreboard
+    // 1. Create a container for the persistent Scoreboard (Bottom TV Style)
     ui.scoreContainer = document.createElement("div");
     ui.scoreContainer.style.position = "absolute";
-    ui.scoreContainer.style.top = "20px";
-    ui.scoreContainer.style.left = "20px";
-    ui.scoreContainer.style.padding = "15px 25px";
-    ui.scoreContainer.style.background = "rgba(10, 20, 40, 0.95)";
+    ui.scoreContainer.style.bottom = "0";
+    ui.scoreContainer.style.left = "0";
+    ui.scoreContainer.style.width = "100%";
+    ui.scoreContainer.style.height = "75px";
+    ui.scoreContainer.style.background = "linear-gradient(to right, #001233 0%, #002855 50%, #001233 100%)";
     ui.scoreContainer.style.color = "#ffffff";
     ui.scoreContainer.style.fontFamily = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
-    ui.scoreContainer.style.fontSize = "24px";
-    ui.scoreContainer.style.fontWeight = "bold";
-    ui.scoreContainer.style.borderRadius = "8px";
-    ui.scoreContainer.style.borderLeft = "6px solid #00ff00";
-    ui.scoreContainer.style.boxShadow = "0 4px 15px rgba(0,0,0,0.3)";
+    ui.scoreContainer.style.borderTop = "4px solid #FFD700";
+    ui.scoreContainer.style.boxShadow = "0 -4px 15px rgba(0,0,0,0.5)";
     ui.scoreContainer.style.pointerEvents = "none";
     ui.scoreContainer.style.zIndex = "1000";
+    ui.scoreContainer.style.display = "flex";
+    ui.scoreContainer.style.alignItems = "center";
+    ui.scoreContainer.style.padding = "0";
+    ui.scoreContainer.style.boxSizing = "border-box";
     document.body.appendChild(ui.scoreContainer);
 
-    // 2. Create a stats container (runs by type)
+    // 2. Create a stats container (we will hide this or integrate it later, let's hide it for TV style)
     ui.statsContainer = document.createElement("div");
     ui.statsContainer.style.position = "absolute";
     ui.statsContainer.style.bottom = "20px";
@@ -32,6 +34,7 @@ export function createDOMElements(ui, onToggleMode) {
     ui.statsContainer.style.boxShadow = "0 4px 15px rgba(0,0,0,0.3)";
     ui.statsContainer.style.pointerEvents = "none";
     ui.statsContainer.style.zIndex = "1000";
+    ui.statsContainer.style.display = "none";
     document.body.appendChild(ui.statsContainer);
 
     // 3. Create a hidden center overlay container for major announcements
@@ -50,6 +53,44 @@ export function createDOMElements(ui, onToggleMode) {
     ui.alertContainer.style.pointerEvents = "none";
     ui.alertContainer.style.zIndex = "1001";
     document.body.appendChild(ui.alertContainer);
+
+    // 4. Create Batting Scorecard Container (Side Panel)
+    ui.battingScorecardContainer = document.createElement("div");
+    ui.battingScorecardContainer.style.position = "absolute";
+    ui.battingScorecardContainer.style.top = "100px";
+    ui.battingScorecardContainer.style.right = "20px";
+    ui.battingScorecardContainer.style.width = "300px";
+    ui.battingScorecardContainer.style.padding = "15px";
+    ui.battingScorecardContainer.style.background = "rgba(0, 18, 51, 0.85)";
+    ui.battingScorecardContainer.style.backdropFilter = "blur(10px)";
+    ui.battingScorecardContainer.style.color = "#ffffff";
+    ui.battingScorecardContainer.style.fontFamily = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+    ui.battingScorecardContainer.style.borderRadius = "8px";
+    ui.battingScorecardContainer.style.borderTop = "4px solid #FFD700";
+    ui.battingScorecardContainer.style.boxShadow = "0 4px 15px rgba(0,0,0,0.5)";
+    ui.battingScorecardContainer.style.pointerEvents = "none";
+    ui.battingScorecardContainer.style.zIndex = "999";
+    document.body.appendChild(ui.battingScorecardContainer);
+
+    // 5. Create Wicket Notification Container
+    ui.wicketNotificationContainer = document.createElement("div");
+    ui.wicketNotificationContainer.style.position = "absolute";
+    ui.wicketNotificationContainer.style.top = "40%";
+    ui.wicketNotificationContainer.style.left = "50%";
+    ui.wicketNotificationContainer.style.transform = "translate(-50%, -50%)";
+    ui.wicketNotificationContainer.style.fontFamily = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+    ui.wicketNotificationContainer.style.fontWeight = "900";
+    ui.wicketNotificationContainer.style.textAlign = "center";
+    ui.wicketNotificationContainer.style.textShadow = "0 0 20px rgba(0,0,0,0.8)";
+    ui.wicketNotificationContainer.style.background = "rgba(0,0,0,0.7)";
+    ui.wicketNotificationContainer.style.padding = "30px 50px";
+    ui.wicketNotificationContainer.style.borderRadius = "15px";
+    ui.wicketNotificationContainer.style.border = "2px solid #ff3333";
+    ui.wicketNotificationContainer.style.opacity = "0";
+    ui.wicketNotificationContainer.style.transition = "opacity 0.3s ease-in-out, transform 0.3s ease-in-out";
+    ui.wicketNotificationContainer.style.pointerEvents = "none";
+    ui.wicketNotificationContainer.style.zIndex = "1002";
+    document.body.appendChild(ui.wicketNotificationContainer);
 
     // Style helper for fade-in animation
     const style = document.createElement("style");
