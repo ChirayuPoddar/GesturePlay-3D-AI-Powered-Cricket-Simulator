@@ -8,13 +8,11 @@
 export const VisionConfig = {
     /**
      * Railway or Cloud Backend Domain
-     * After deploying your backend to Railway, paste your public domain here.
-     * Example: "cricket-game-production.up.railway.app"
-     * 
-     * NOTE: Do NOT include protocol prefixes (e.g. "https://" or "wss://").
-     * The application automatically applies "wss://" in production and "ws://" in local dev.
+     * Configured with your deployed Railway backend.
+     * Endpoint: wss://web-production-e3c4d9ae.up.railway.app
+     * Health: https://web-production-e3c4d9ae.up.railway.app/health
      */
-    RAILWAY_DOMAIN: "YOUR_RAILWAY_DOMAIN_HERE",
+    RAILWAY_DOMAIN: "web-production-e3c4d9ae.up.railway.app",
 
     /**
      * Optional explicit full WebSocket URL.
@@ -34,8 +32,9 @@ export const VisionConfig = {
     /**
      * Force cloud vision backend even when testing on localhost.
      * Set to true if you want to connect your local browser to your Railway backend.
+     * Set back to false to use local ws://localhost:8765 during local development.
      */
-    FORCE_CLOUD_VISION: false,
+    FORCE_CLOUD_VISION: true,
 
     /**
      * Webcam frame capture settings

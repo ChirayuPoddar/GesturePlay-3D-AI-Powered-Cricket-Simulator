@@ -13,7 +13,7 @@
  * - Clean camera track stopping on teardown or page navigation
  */
 
-import { VisionConfig, getBackendWebSocketUrl, isCloudBackend } from '../config/vision.config.js?v=92';
+import { VisionConfig, getBackendWebSocketUrl, isCloudBackend } from '../config/vision.config.js?v=93';
 
 export default class EnvironmentHand {
     constructor(scene) {
@@ -168,28 +168,32 @@ export default class EnvironmentHand {
         const btn = document.createElement("button");
         btn.id = "cameraToggleBtn";
         btn.innerText = "🖐️ Enable Camera";
-        btn.style.position = "absolute";
-        btn.style.top = "20px";
+        btn.style.position = "fixed";
+        btn.style.top = "305px";
         btn.style.left = "20px";
+        btn.style.width = "240px";
+        btn.style.boxSizing = "border-box";
         btn.style.padding = "10px 16px";
         btn.style.backgroundColor = "#051641";
         btn.style.color = "#ffffff";
         btn.style.border = "2px solid #00ff00";
-        btn.style.borderRadius = "6px";
+        btn.style.borderRadius = "8px";
         btn.style.cursor = "pointer";
         btn.style.fontSize = "14px";
         btn.style.fontWeight = "bold";
-        btn.style.zIndex = "1000";
-        btn.style.boxShadow = "0 2px 10px rgba(0, 255, 0, 0.3)";
+        btn.style.zIndex = "10001";
+        btn.style.boxShadow = "0 4px 15px rgba(0, 255, 0, 0.25)";
         btn.style.transition = "all 0.2s ease";
+        btn.style.textAlign = "center";
+        btn.style.userSelect = "none";
 
         btn.onmouseenter = () => {
-            btn.style.transform = "scale(1.05)";
+            btn.style.transform = "scale(1.03)";
             btn.style.boxShadow = "0 0 15px rgba(0, 255, 0, 0.6)";
         };
         btn.onmouseleave = () => {
             btn.style.transform = "scale(1.0)";
-            btn.style.boxShadow = "0 2px 10px rgba(0, 255, 0, 0.3)";
+            btn.style.boxShadow = "0 4px 15px rgba(0, 255, 0, 0.25)";
         };
 
         btn.onclick = () => {
@@ -340,6 +344,7 @@ export default class EnvironmentHand {
                 try { this.socket.close(); } catch (e) {}
             }
 
+            console.log(`[Vision] Connecting to WebSocket backend: ${wsURL} (cloud=${isCloud}, forceCloud=${VisionConfig.FORCE_CLOUD_VISION})`);
             this.socket = new WebSocket(wsURL);
             this.socket.binaryType = "blob";
             this.connectionStatus = "connecting";
@@ -630,9 +635,11 @@ export default class EnvironmentHand {
         if (!statusIndicator) {
             statusIndicator = document.createElement("div");
             statusIndicator.id = "connectionStatus";
-            statusIndicator.style.position = "absolute";
-            statusIndicator.style.top = "70px";
+            statusIndicator.style.position = "fixed";
+            statusIndicator.style.top = "358px";
             statusIndicator.style.left = "20px";
+            statusIndicator.style.width = "240px";
+            statusIndicator.style.boxSizing = "border-box";
             statusIndicator.style.padding = "8px 14px";
             statusIndicator.style.backgroundColor = "rgba(10, 20, 40, 0.95)";
             statusIndicator.style.color = "#00FF00";
@@ -641,7 +648,8 @@ export default class EnvironmentHand {
             statusIndicator.style.fontWeight = "bold";
             statusIndicator.style.borderRadius = "5px";
             statusIndicator.style.borderLeft = "4px solid #00FF00";
-            statusIndicator.style.zIndex = "999";
+            statusIndicator.style.zIndex = "10001";
+            statusIndicator.style.textAlign = "center";
             statusIndicator.style.pointerEvents = "none";
             document.body.appendChild(statusIndicator);
         }

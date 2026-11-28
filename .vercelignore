@@ -1,0 +1,33 @@
+# Python backend files
+app.py
+server.py
+tracker.py
+requirements.txt
+__pycache__
+*.pyc
+
+# PyTorch & YOLO models (Railway backend only)
+*.pt
+yolov8n-pose.pt
+yolov8n.pt
+
+# Deployment and Docker configurations
+Dockerfile
+Procfile
+railway.json
+.dockerignore
+RAILWAY_DEPLOYMENT.md
+
+# Test files and test runners
+test_backend.py
+test_frontend_e2e.py
+test_frontend_config.js
+test_*.py
+test_*.js
+
+# Local startup scripts
+start.sh
+start.bat
+
+# OS metadata
+.DS_Store

@@ -11,7 +11,9 @@ assert.ok(VisionConfig.CAPTURE_FPS >= 15 && VisionConfig.CAPTURE_FPS <= 20, "FPS
 assert.strictEqual(VisionConfig.AUTO_REQUEST_CAMERA, false, "Auto request camera should default to false");
 console.log("✓ Test 1 Passed: Default configuration values verified");
 
-// Test 2: Localhost URL resolution
+// Test 2: Localhost URL resolution when FORCE_CLOUD_VISION is false
+const initialForceCloud = VisionConfig.FORCE_CLOUD_VISION;
+VisionConfig.FORCE_CLOUD_VISION = false;
 global.window = {
     location: {
         hostname: "localhost",
@@ -19,28 +21,54 @@ global.window = {
     }
 };
 let localUrl = getBackendWebSocketUrl();
-assert.strictEqual(localUrl, "ws://localhost:8765", "Localhost on http: should use ws://localhost:8765");
+assert.strictEqual(localUrl, "ws://localhost:8765", "Localhost on http: with FORCE_CLOUD_VISION=false should use ws://localhost:8765");
 assert.strictEqual(isCloudBackend(), false, "Localhost should not be detected as cloud backend");
-console.log("✓ Test 2 Passed: Localhost ws:// resolution verified");
+console.log("✓ Test 2 Passed: Localhost ws:// resolution (FORCE_CLOUD_VISION=false) verified");
 
-// Test 3: Localhost on HTTPS resolution
+// Test 3: Localhost on HTTPS resolution when FORCE_CLOUD_VISION is false
 global.window.location.protocol = "https:";
 let localHttpsUrl = getBackendWebSocketUrl();
-assert.strictEqual(localHttpsUrl, "wss://localhost:8765", "Localhost on https: should use wss://localhost:8765");
-console.log("✓ Test 3 Passed: Localhost wss:// resolution verified");
+assert.strictEqual(localHttpsUrl, "wss://localhost:8765", "Localhost on https: with FORCE_CLOUD_VISION=false should use wss://localhost:8765");
+console.log("✓ Test 3 Passed: Localhost wss:// resolution (FORCE_CLOUD_VISION=false) verified");
 
-// Test 4: Production Railway Domain resolution
+// Test 3b: Localhost with FORCE_CLOUD_VISION = true must select Railway wss:// URL
+global.window.location.protocol = "http:";
+VisionConfig.FORCE_CLOUD_VISION = true;
+let forcedCloudUrl = getBackendWebSocketUrl();
+assert.strictEqual(forcedCloudUrl, "wss://web-production-e3c4d9ae.up.railway.app", "Localhost with FORCE_CLOUD_VISION=true should resolve to Railway wss:// URL");
+assert.strictEqual(isCloudBackend(), true, "Forced cloud on localhost should be detected as cloud backend");
+console.log("✓ Test 3b Passed: Localhost wss:// Railway resolution (FORCE_CLOUD_VISION=true) verified");
+
+// Test 3c: Runtime window.FORCE_CLOUD_VISION = true override on localhost
+VisionConfig.FORCE_CLOUD_VISION = false;
+global.window.FORCE_CLOUD_VISION = true;
+let windowForcedCloudUrl = getBackendWebSocketUrl();
+assert.strictEqual(windowForcedCloudUrl, "wss://web-production-e3c4d9ae.up.railway.app", "window.FORCE_CLOUD_VISION=true on localhost should resolve to Railway wss:// URL");
+delete global.window.FORCE_CLOUD_VISION;
+console.log("✓ Test 3c Passed: Runtime window.FORCE_CLOUD_VISION=true override verified");
+
+// Test 4: Live Configured Production Railway Domain resolution
 global.window.location.hostname = "cricket-game.vercel.app";
-VisionConfig.RAILWAY_DOMAIN = "cricket-vision-prod.up.railway.app";
+assert.strictEqual(VisionConfig.RAILWAY_DOMAIN, "web-production-e3c4d9ae.up.railway.app", "RAILWAY_DOMAIN should be configured with deployed Railway domain");
 let prodUrl = getBackendWebSocketUrl();
-assert.strictEqual(prodUrl, "wss://cricket-vision-prod.up.railway.app", "Production hostname should resolve to wss://<domain>");
+assert.strictEqual(prodUrl, "wss://web-production-e3c4d9ae.up.railway.app", "Production hostname should resolve to wss://web-production-e3c4d9ae.up.railway.app");
 assert.strictEqual(isCloudBackend(), true, "Production domain should be detected as cloud backend");
-console.log("✓ Test 4 Passed: Production Railway domain resolution verified");
+console.log("✓ Test 4 Passed: Live Railway production domain wss:// resolution verified");
+
+// Test 4b: Production Vercel domain resolution even when FORCE_CLOUD_VISION is false
+VisionConfig.FORCE_CLOUD_VISION = false;
+global.window.location.hostname = "cricket-game-advance.vercel.app";
+let vercelUrl = getBackendWebSocketUrl();
+assert.strictEqual(vercelUrl, "wss://web-production-e3c4d9ae.up.railway.app", "Vercel production hostname must resolve to Railway wss:// URL regardless of FORCE_CLOUD_VISION");
+VisionConfig.FORCE_CLOUD_VISION = initialForceCloud;
+console.log("✓ Test 4b Passed: Vercel production domain resolution verified with FORCE_CLOUD_VISION=false");
 
 // Test 5: Strip accidental protocol prefixes from RAILWAY_DOMAIN
+const originalDomain = VisionConfig.RAILWAY_DOMAIN;
 VisionConfig.RAILWAY_DOMAIN = "https://my-app.up.railway.app/";
 let cleanedUrl = getBackendWebSocketUrl();
 assert.strictEqual(cleanedUrl, "wss://my-app.up.railway.app", "Should strip protocol prefixes and trailing slashes");
+VisionConfig.RAILWAY_DOMAIN = originalDomain;
 console.log("✓ Test 5 Passed: Protocol prefix stripping verified");
 
 // Test 6: Explicit PRODUCTION_WS_URL override
@@ -66,4 +94,8 @@ let placeholderUrl = getBackendWebSocketUrl();
 assert.strictEqual(placeholderUrl, "wss://YOUR_RAILWAY_DOMAIN_HERE", "Should return placeholder if domain not set");
 console.log("✓ Test 8 Passed: Placeholder return verified");
 
-console.log("\nAll 8 Frontend Configuration tests passed successfully! 🎉");
+// Restore live configured Railway domain and initial FORCE_CLOUD_VISION
+VisionConfig.RAILWAY_DOMAIN = "web-production-e3c4d9ae.up.railway.app";
+VisionConfig.FORCE_CLOUD_VISION = initialForceCloud;
+
+console.log("\nAll 11 Frontend Configuration tests passed successfully! 🎉");

@@ -148,20 +148,60 @@ button:active {
 }
 
 
-/* Connection status indicator */
-#connectionStatus {
-    position: absolute;
-    top: 85px;
+/* Camera Toggle Button positioned immediately below Live Field Radar */
+#cameraToggleBtn {
+    position: fixed;
+    top: 305px;
     left: 20px;
+    width: 240px;
+    box-sizing: border-box;
+    padding: 10px 16px;
+    background: linear-gradient(135deg, #051641, #0a2a5a);
+    color: #ffffff;
+    border: 2px solid #00ff00;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: bold;
+    z-index: 10001;
+    box-shadow: 0 4px 15px rgba(0, 255, 0, 0.25);
+    transition: all 0.2s ease-in-out;
+    text-align: center;
+    user-select: none;
+}
+
+#cameraToggleBtn:hover {
+    transform: scale(1.03);
+    box-shadow: 0 0 15px rgba(0, 255, 0, 0.6) !important;
+    background: #0a2266 !important;
+}
+
+#cameraToggleBtn:active {
+    transform: scale(0.98);
+}
+
+/* Connection status indicator positioned below camera toggle button */
+#connectionStatus {
+    position: fixed;
+    top: 358px;
+    left: 20px;
+    width: 240px;
+    box-sizing: border-box;
     padding: 8px 12px;
     background-color: rgba(10, 20, 40, 0.95);
     color: #00FF00;
     font-family: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
     font-size: 12px;
-    border-radius: 5px;
-    border-left: 3px solid #00FF00;
-    z-index: 999;
+    font-weight: bold;
+    border-radius: 6px;
+    border-left: 4px solid #00FF00;
+    border-right: 1px solid rgba(0, 255, 0, 0.2);
+    border-top: 1px solid rgba(0, 255, 0, 0.2);
+    border-bottom: 1px solid rgba(0, 255, 0, 0.2);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+    z-index: 10001;
     pointer-events: none;
+    text-align: center;
     animation: pulse 2s infinite;
 }
 
@@ -221,6 +261,12 @@ button:active {
 
     #pauseBtn {
         right: 15px;
+    }
+
+    #cameraToggleBtn, #connectionStatus {
+        width: 220px;
+        left: 15px;
+        font-size: 12px;
     }
     
     .modal-content {
