@@ -1,4 +1,19 @@
 // src/environment/hand.js
+/**
+ * EnvironmentHand - 3D Bat Controller & Computer Vision Tracking Client
+ * ====================================================================
+ * Connects the Babylon.js 3D bat to the Python YOLOv8 pose tracking backend.
+ * 
+ * Supports:
+ * - In-browser webcam capture via navigator.mediaDevices.getUserMedia()
+ * - Non-overlapping binary JPEG frame transmission over WebSocket
+ * - Dynamic WebSocket URL resolution (local ws:// or cloud wss:// via VisionConfig)
+ * - Seamless fallback to keyboard controls (WASD / Arrows) when camera is off or server unavailable
+ * - Robust coordinate unpacking safeguarding against null/undefined coordinate corruption
+ * - Clean camera track stopping on teardown or page navigation
+ */
+
+import { VisionConfig, getBackendWebSocketUrl, isCloudBackend } from '../config/vision.config.js?v=92';
 
 export default class EnvironmentHand {
     constructor(scene) {
@@ -7,12 +22,13 @@ export default class EnvironmentHand {
         this.socket = null;
         this.trackerVisual = null;
 
+        // Position coordinates (normalised 0 to 1)
         this.targetX = 0.5;
         this.targetY = 0.5;
         this.currentX = 0.5;
         this.currentY = 0.5;
 
-        // Body landmark tracking
+        // Body landmark tracking (normalised 0 to 1)
         this.targetLS = { x: 0.5, y: 0.5 };
         this.targetRS = { x: 0.5, y: 0.5 };
         this.targetLW = { x: 0.5, y: 0.5 };
@@ -41,9 +57,8 @@ export default class EnvironmentHand {
         this.swingSpeedDecay = 0.88; // how fast speed magnitude fades (calibrated to a challenging sweet spot)
 
         // SWING SPEED THRESHOLDS (world units/sec)
-        // Calibrate: gentle push ≈ 0.5, medium swing ≈ 1.5, fast swing ≈ 2.5+
         this.SWING_SLOW_MAX = 0.5;   // below this → 1/2 runs territory
-        this.SWING_FAST_MIN = 2.5;   // above this → boundary territory (easier, more responsive)
+        this.SWING_FAST_MIN = 2.5;   // above this → boundary territory
 
         // Snappy, highly responsive tracking factor
         this.lerpFactor = 0.45;
@@ -56,35 +71,40 @@ export default class EnvironmentHand {
             maxY: 3.8
         };
 
-        // Keyboard fallback
-        this.keyboardMode = false;
+        // Keyboard controls & mode state
+        this.keyboardMode = true; // Default to keyboard until camera is explicitly activated
         this.keyState = {};
         this.connectionStatus = "disconnected";
         this.reconnectAttempts = 0;
         this.maxReconnectAttempts = 10;
+        this.reconnectTimer = null;
+
+        // Browser Webcam Streaming Pipeline
+        this.mediaStream = null;
+        this.videoElement = null;
+        this.captureCanvas = null;
+        this.captureCtx = null;
+        this.isCameraActive = false;
+        this.isEncoding = false;        // Mutex flag preventing overlapping canvas.toBlob operations
+        this.lastFrameTime = 0;
+        this.captureTimer = null;
+        this.cameraToggleBtn = null;
     }
 
     setup() {
-        // --- WEBCAM CORNER OVERLAY ACTIVATION ENGINE ---
-        const videoElement = document.getElementById("webcamOverlay");
-        if (videoElement && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-            navigator.mediaDevices.getUserMedia({
-                video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }
-            })
-                .then((stream) => { 
-                    videoElement.srcObject = stream;
-                    // console.log("Webcam access granted");
-                })
-                .catch((err) => { 
-                    console.warn("Camera access denied, using keyboard fallback:", err);
-                    this.keyboardMode = true;
-                    this.showStatusIndicator("KEYBOARD MODE (Camera unavailable)");
-                });
-        } else {
-            console.warn("getUserMedia not available, using keyboard fallback");
-            this.keyboardMode = true;
+        // Locate webcam corner overlay element in DOM
+        this.videoElement = document.getElementById("webcamOverlay");
+        if (this.videoElement) {
+            this.videoElement.style.display = "none"; // Hide initially until camera enabled
         }
 
+        // Initialize offscreen canvas for frame capture and JPEG encoding
+        this.captureCanvas = document.createElement("canvas");
+        this.captureCanvas.width = VisionConfig.CAPTURE_WIDTH || 320;
+        this.captureCanvas.height = VisionConfig.CAPTURE_HEIGHT || 240;
+        this.captureCtx = this.captureCanvas.getContext("2d", { willReadFrequently: false });
+
+        // Create Hand Anchor TransformNode
         this.handGroup = new BABYLON.TransformNode("handGroup Anchor", this.scene);
 
         this.trackerVisual = BABYLON.MeshBuilder.CreateSphere("trackerVisual", { diameter: 0.8 }, this.scene);
@@ -119,14 +139,175 @@ export default class EnvironmentHand {
         // Setup keyboard controls
         this.setupKeyboardControls();
 
-        // Setup WebSocket connection
-        this.connectToTracker();
+        // Create UI Camera Toggle Button in the HUD
+        this.createCameraToggleButton();
 
+        // Initial status banner
+        this.showStatusIndicator("CAMERA NOT ENABLED", "gray");
+
+        // Clean up camera tracks on tab close or page navigation
+        window.addEventListener("beforeunload", () => this.stopCamera());
+        window.addEventListener("pagehide", () => this.stopCamera());
+
+        // Auto-request camera if explicitly configured
+        if (VisionConfig.AUTO_REQUEST_CAMERA) {
+            this.enableCamera();
+        }
+
+        // Register render loop updates
         this.scene.onBeforeRenderObservable.add(() => {
             this.updateFramePosition();
         });
 
         return this.handGroup;
+    }
+
+    createCameraToggleButton() {
+        if (document.getElementById("cameraToggleBtn")) return;
+
+        const btn = document.createElement("button");
+        btn.id = "cameraToggleBtn";
+        btn.innerText = "🖐️ Enable Camera";
+        btn.style.position = "absolute";
+        btn.style.top = "20px";
+        btn.style.left = "20px";
+        btn.style.padding = "10px 16px";
+        btn.style.backgroundColor = "#051641";
+        btn.style.color = "#ffffff";
+        btn.style.border = "2px solid #00ff00";
+        btn.style.borderRadius = "6px";
+        btn.style.cursor = "pointer";
+        btn.style.fontSize = "14px";
+        btn.style.fontWeight = "bold";
+        btn.style.zIndex = "1000";
+        btn.style.boxShadow = "0 2px 10px rgba(0, 255, 0, 0.3)";
+        btn.style.transition = "all 0.2s ease";
+
+        btn.onmouseenter = () => {
+            btn.style.transform = "scale(1.05)";
+            btn.style.boxShadow = "0 0 15px rgba(0, 255, 0, 0.6)";
+        };
+        btn.onmouseleave = () => {
+            btn.style.transform = "scale(1.0)";
+            btn.style.boxShadow = "0 2px 10px rgba(0, 255, 0, 0.3)";
+        };
+
+        btn.onclick = () => {
+            this.toggleCamera();
+        };
+
+        document.body.appendChild(btn);
+        this.cameraToggleBtn = btn;
+    }
+
+    toggleCamera() {
+        if (this.isCameraActive) {
+            this.stopCamera();
+        } else {
+            this.enableCamera();
+        }
+    }
+
+    async enableCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            console.warn("navigator.mediaDevices.getUserMedia not supported in this browser.");
+            this.keyboardMode = true;
+            this.showStatusIndicator("KEYBOARD MODE (Camera unsupported)", "red");
+            return;
+        }
+
+        this.showStatusIndicator("REQUESTING CAMERA...", "orange");
+
+        try {
+            const constraints = {
+                video: {
+                    width: { ideal: VisionConfig.CAPTURE_WIDTH || 320 },
+                    height: { ideal: VisionConfig.CAPTURE_HEIGHT || 240 },
+                    frameRate: { ideal: VisionConfig.CAPTURE_FPS || 18, max: 24 }
+                },
+                audio: false
+            };
+
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            this.mediaStream = stream;
+
+            if (this.videoElement) {
+                this.videoElement.srcObject = stream;
+                this.videoElement.style.display = "block";
+            }
+
+            this.isCameraActive = true;
+            if (this.cameraToggleBtn) {
+                this.cameraToggleBtn.innerText = "⌨️ Switch to Keyboard";
+                this.cameraToggleBtn.style.border = "2px solid #ffaa00";
+            }
+
+            // Connect WebSocket backend
+            this.connectToTracker();
+
+        } catch (err) {
+            console.warn("Camera access denied or failed:", err);
+            this.isCameraActive = false;
+            this.keyboardMode = true;
+            this.showStatusIndicator("KEYBOARD MODE (Camera Denied)", "red");
+
+            if (this.cameraToggleBtn) {
+                this.cameraToggleBtn.innerText = "🖐️ Enable Camera";
+                this.cameraToggleBtn.style.border = "2px solid #00ff00";
+            }
+        }
+    }
+
+    stopCamera() {
+        this.isCameraActive = false;
+
+        // Cancel frame capture timer
+        if (this.captureTimer) {
+            clearTimeout(this.captureTimer);
+            this.captureTimer = null;
+        }
+        this.isEncoding = false;
+
+        // Stop all media tracks to release hardware camera
+        if (this.mediaStream) {
+            this.mediaStream.getTracks().forEach(track => {
+                try {
+                    track.stop();
+                } catch (e) {
+                    // Ignore track stopping errors
+                }
+            });
+            this.mediaStream = null;
+        }
+
+        if (this.videoElement) {
+            this.videoElement.srcObject = null;
+            this.videoElement.style.display = "none";
+        }
+
+        // Close WebSocket connection
+        if (this.socket) {
+            try {
+                this.socket.close();
+            } catch (e) {
+                // Ignore closing errors
+            }
+            this.socket = null;
+        }
+
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
+
+        this.keyboardMode = true;
+
+        if (this.cameraToggleBtn) {
+            this.cameraToggleBtn.innerText = "🖐️ Enable Camera";
+            this.cameraToggleBtn.style.border = "2px solid #00ff00";
+        }
+
+        this.showStatusIndicator("KEYBOARD MODE", "cyan");
     }
 
     setupKeyboardControls() {
@@ -140,77 +321,182 @@ export default class EnvironmentHand {
     }
 
     connectToTracker() {
-        const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        const wsURL = `${protocol}://localhost:8765`;
-        
+        const wsURL = getBackendWebSocketUrl();
+        const isCloud = isCloudBackend();
+
+        // Guard against unconfigured placeholder
+        if (wsURL.includes("YOUR_RAILWAY_DOMAIN_HERE")) {
+            console.warn("Railway backend domain not yet configured in src/config/vision.config.js");
+            this.showStatusIndicator("CONFIG NEEDED (Set Railway URL in vision.config.js)", "orange");
+            this.keyboardMode = true;
+            return;
+        }
+
+        const connectLabel = isCloud ? "CONNECTING TO CLOUD..." : "CONNECTING TO SERVER...";
+        this.showStatusIndicator(connectLabel, "cyan");
+
         try {
+            if (this.socket) {
+                try { this.socket.close(); } catch (e) {}
+            }
+
             this.socket = new WebSocket(wsURL);
+            this.socket.binaryType = "blob";
             this.connectionStatus = "connecting";
 
-            this.socket.onopen = () => { 
-                // console.log("✅ Frontend connected to YOLO Server!");
+            this.socket.onopen = () => {
                 this.connectionStatus = "connected";
                 this.reconnectAttempts = 0;
-                this.showStatusIndicator("✅ WEBCAM TRACKING ACTIVE");
                 this.keyboardMode = false;
+
+                const activeLabel = isCloud ? "✅ CLOUD VISION ACTIVE" : "✅ WEBCAM TRACKING ACTIVE";
+                this.showStatusIndicator(activeLabel, "green");
+
+                // Start non-overlapping frame capture loop
+                this.startFrameCaptureLoop();
             };
 
             this.socket.onmessage = (event) => {
                 try {
                     const data = JSON.parse(event.data);
-                    if (data.x !== undefined && data.y !== undefined) {
+
+                    // Safely update coordinates without overwriting with null/undefined
+                    if (data.x !== undefined && data.x !== null && data.y !== undefined && data.y !== null) {
                         this.targetX = data.x;
                         this.targetY = data.y;
                     }
-                    if (data.ls) this.targetLS = { x: data.ls[0], y: data.ls[1] };
-                    if (data.rs) this.targetRS = { x: data.rs[0], y: data.rs[1] };
-                    if (data.lw) this.targetLW = { x: data.lw[0], y: data.lw[1] };
-                    if (data.rw) this.targetRW = { x: data.rw[0], y: data.rw[1] };
+
+                    // Safely unpack landmark targets
+                    if (data.ls && Array.isArray(data.ls) && data.ls.length >= 2) {
+                        this.targetLS = { x: data.ls[0], y: data.ls[1] };
+                    }
+                    if (data.rs && Array.isArray(data.rs) && data.rs.length >= 2) {
+                        this.targetRS = { x: data.rs[0], y: data.rs[1] };
+                    }
+                    if (data.lw && Array.isArray(data.lw) && data.lw.length >= 2) {
+                        this.targetLW = { x: data.lw[0], y: data.lw[1] };
+                    }
+                    if (data.rw && Array.isArray(data.rw) && data.rw.length >= 2) {
+                        this.targetRW = { x: data.rw[0], y: data.rw[1] };
+                    }
                     
-                    // Read speed + signed velocity from tracker
-                    if (data.speed !== undefined) this.trackerSpeed = data.speed;
-                    if (data.vx    !== undefined) this.trackerVX    = data.vx;  // camera-space vx
-                    if (data.vy    !== undefined) this.trackerVY    = data.vy;  // camera-space vy
+                    // Unpack speed & velocity vectors
+                    if (data.speed !== undefined && data.speed !== null) this.trackerSpeed = data.speed;
+                    if (data.vx !== undefined && data.vx !== null) this.trackerVX = data.vx;
+                    if (data.vy !== undefined && data.vy !== null) this.trackerVY = data.vy;
+
                 } catch (err) { 
-                    console.error("Error unpacking packet:", err); 
+                    console.debug("Non-JSON or error unpacking packet:", err); 
                 }
             };
 
             this.socket.onerror = (error) => {
                 console.error("WebSocket error:", error);
                 this.connectionStatus = "error";
-                if (navigator.brave) {
-                    this.showStatusIndicator("⛔ WEBSOCKET BLOCKED BY BRAVE SHIELDS");
-                    console.warn("Brave Browser detected! Localhost WebSockets (ws://localhost:8765) are blocked by default. Click the Brave Lion icon in the address bar and toggle Shields to OFF to allow connection.");
+                if (navigator.brave && wsURL.includes("localhost")) {
+                    console.warn("Brave Browser detected! Localhost WebSockets may be blocked by default. Toggle Shields OFF for localhost if connection fails.");
                 }
             };
 
             this.socket.onclose = () => { 
                 this.connectionStatus = "disconnected";
-                console.warn("❌ Server connection lost. Attempting reconnection...");
                 this.keyboardMode = true;
-                this.showStatusIndicator("⌨️ KEYBOARD MODE (Waiting for server...)");
+                this.showStatusIndicator("CONNECTION LOST (Keyboard Mode)", "red");
                 
-                this.reconnectAttempts++;
-                if (this.reconnectAttempts < this.maxReconnectAttempts) {
-                    const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000);
-                    setTimeout(() => this.connectToTracker(), delay);
-                } else {
-                    console.error("Max reconnection attempts reached");
-                    this.showStatusIndicator("⛔ SERVER UNAVAILABLE");
+                // Stop transmission loop while disconnected
+                if (this.captureTimer) {
+                    clearTimeout(this.captureTimer);
+                    this.captureTimer = null;
+                }
+
+                // If camera is still marked active, attempt exponential backoff reconnection
+                if (this.isCameraActive && this.reconnectAttempts < this.maxReconnectAttempts) {
+                    this.reconnectAttempts++;
+                    const delay = Math.min(1000 * Math.pow(1.8, this.reconnectAttempts), 15000);
+                    this.reconnectTimer = setTimeout(() => {
+                        if (this.isCameraActive) {
+                            this.connectToTracker();
+                        }
+                    }, delay);
+                } else if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+                    this.showStatusIndicator("SERVER UNAVAILABLE (Keyboard Mode)", "red");
                 }
             };
+
         } catch (err) {
-            console.error("Failed to create WebSocket:", err);
+            console.error("Failed to initialize WebSocket:", err);
             this.keyboardMode = true;
-            this.showStatusIndicator("⌨️ KEYBOARD MODE");
+            this.showStatusIndicator("KEYBOARD MODE", "gray");
         }
+    }
+
+    startFrameCaptureLoop() {
+        if (this.captureTimer) {
+            clearTimeout(this.captureTimer);
+            this.captureTimer = null;
+        }
+
+        const targetFps = VisionConfig.CAPTURE_FPS || 18;
+        const frameIntervalMs = 1000 / targetFps;
+
+        const captureFrame = async () => {
+            if (!this.isCameraActive) return;
+
+            const now = performance.now();
+            const elapsed = now - this.lastFrameTime;
+
+            // Only capture if interval elapsed, previous encoding finished, and socket is open
+            if (elapsed >= frameIntervalMs && !this.isEncoding) {
+                if (this.socket && this.socket.readyState === WebSocket.OPEN && this.videoElement && this.videoElement.readyState >= 2) {
+                    this.isEncoding = true;
+                    try {
+                        this.captureCtx.drawImage(
+                            this.videoElement,
+                            0,
+                            0,
+                            this.captureCanvas.width,
+                            this.captureCanvas.height
+                        );
+
+                        await new Promise((resolve) => {
+                            this.captureCanvas.toBlob(
+                                (blob) => {
+                                    try {
+                                        if (blob && this.socket && this.socket.readyState === WebSocket.OPEN) {
+                                            this.socket.send(blob);
+                                            this.lastFrameTime = performance.now();
+                                        }
+                                    } catch (sendErr) {
+                                        console.warn("WebSocket send frame failure:", sendErr);
+                                    } finally {
+                                        resolve();
+                                    }
+                                },
+                                'image/jpeg',
+                                VisionConfig.JPEG_QUALITY || 0.65
+                            );
+                        });
+                    } catch (drawErr) {
+                        console.warn("Canvas capture error:", drawErr);
+                    } finally {
+                        this.isEncoding = false;
+                    }
+                }
+            }
+
+            // Reschedule next tick cleanly without overlapping asynchronous executions
+            if (this.isCameraActive && this.connectionStatus === "connected") {
+                this.captureTimer = setTimeout(captureFrame, 12);
+            }
+        };
+
+        this.captureTimer = setTimeout(captureFrame, 20);
     }
 
     updateFramePosition() {
         if (!this.handGroup) return;
 
-        // Handle keyboard input if camera tracking unavailable
+        // Handle keyboard input if camera tracking unavailable or disabled
         if (this.keyboardMode) {
             const keySpeed = 0.03;
             if (this.keyState['w'] || this.keyState['arrowup']) this.currentY += keySpeed;
@@ -235,16 +521,14 @@ export default class EnvironmentHand {
             this.currentRS.y += (this.targetRS.y - this.currentRS.y) * this.lerpFactor;
         }
 
-        // tracker.py already flips the frame (cv2.flip), so we don't need to mirror it again!
+        // Horizontal and vertical world bounds mapping
         const calculatedX = this.bounds.minX + (this.currentX * (this.bounds.maxX - this.bounds.minX));
         let calculatedY = this.bounds.maxY - (this.currentY * (this.bounds.maxY - this.bounds.minY));
 
-        // CLAMPING: Ensure ball doesn't go underground
+        // CLAMPING: Ensure bat doesn't clip into ground
         calculatedY = Math.max(0.1, calculatedY);
 
         // --- BAT OFFSET MAPPING ---
-        // The user is holding a bat, so we map the virtual collision point to the sweet spot of the bat!
-        // The bat extends downwards and slightly forwards from the wrists.
         const batX = calculatedX;
         const batY = Math.max(0.1, calculatedY - 0.7); // Bat is 0.7m below hands
         const batZ = 7.0; // Bat extends 0.4m forward from the crease (7.4)
@@ -274,30 +558,21 @@ export default class EnvironmentHand {
                 
                 const distance = Math.sqrt(dx * dx + dy * dy);
                 if (distance > 0.015) { // Dead-zone filter for micro-jitters
-                    // dy > 0 means wrist moved DOWN (screen Y increases downwards)
-                    // Swinging down means swinging FORWARD (-Z) in cricket
-                    const forwardComponent = Math.max(0, dy); // only count downward swings as forward hits
+                    const forwardComponent = Math.max(0, dy); // downward swing = forward hit in cricket
                     const horizontalComponent = dx;
 
                     let vectorZ = -forwardComponent;
-                    
-                    // EXTREME HORIZONTAL AMPLIFICATION:
-                    // Increase multiplier to 7.0 so side-swings easily reach extreme Square Leg / Point.
                     let vectorX = horizontalComponent * 7.0;
 
-                    // Dampen the forward momentum if a side-shot is detected, 
-                    // allowing the ball to travel truly SQUARE instead of always diagonal.
                     if (Math.abs(vectorX) > forwardComponent * 0.4) {
                         vectorZ *= 0.2; 
                     }
 
-                    // Fallback to straight block if swing is purely horizontal
                     if (vectorZ === 0 && Math.abs(vectorX) > 0) vectorZ = -0.1;
 
                     const newVector = new BABYLON.Vector3(vectorX, 0, vectorZ);
                     if (newVector.length() > 0) {
                         newVector.normalize();
-                        // Smooth the vector to prevent sudden jumps
                         this.shotVector = BABYLON.Vector3.Lerp(this.shotVector, newVector, 0.4);
                     }
                 }
@@ -330,7 +605,7 @@ export default class EnvironmentHand {
         this.prevWorldX = batX;
         this.prevWorldY = batY;
 
-        // Expose everything on the handGroup so ball.js can read at contact
+        // Expose parameters on handGroup for ball.js collision detection
         this.handGroup.swingSpeed = this.swingSpeed;  // 0-1 magnitude
         this.handGroup.shotVector = this.shotVector;  // normalized 3D BABYLON.Vector3
 
@@ -338,6 +613,7 @@ export default class EnvironmentHand {
         if (this.DEBUG_SHOT_DIRECTION && this.debugOverlay && this.shotVector) {
             this.debugOverlay.innerHTML = `
                 <b>SHOT DIRECTION DEBUG</b><br>
+                Mode: ${this.keyboardMode ? "⌨️ KEYBOARD" : "🖐️ CAMERA VISION"}<br>
                 Vector X: ${this.shotVector.x.toFixed(2)}<br>
                 Vector Z: ${this.shotVector.z.toFixed(2)}<br>
                 Power: ${this.swingSpeed.toFixed(2)}<br>
@@ -348,35 +624,37 @@ export default class EnvironmentHand {
         }
     }
 
-    showStatusIndicator(message) {
+    showStatusIndicator(message, theme = "green") {
         let statusIndicator = document.getElementById("connectionStatus");
         
-        // Hide the "WEBCAM TRACKING ACTIVE" indicator as it's visually intrusive
-        if (message.includes("WEBCAM TRACKING ACTIVE")) {
-            if (statusIndicator) {
-                statusIndicator.style.display = "none";
-            }
-            return;
-        }
-
         if (!statusIndicator) {
             statusIndicator = document.createElement("div");
             statusIndicator.id = "connectionStatus";
             statusIndicator.style.position = "absolute";
-            statusIndicator.style.top = "85px";
+            statusIndicator.style.top = "70px";
             statusIndicator.style.left = "20px";
-            statusIndicator.style.padding = "8px 12px";
+            statusIndicator.style.padding = "8px 14px";
             statusIndicator.style.backgroundColor = "rgba(10, 20, 40, 0.95)";
             statusIndicator.style.color = "#00FF00";
             statusIndicator.style.fontFamily = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
             statusIndicator.style.fontSize = "12px";
+            statusIndicator.style.fontWeight = "bold";
             statusIndicator.style.borderRadius = "5px";
-            statusIndicator.style.borderLeft = "3px solid #00FF00";
+            statusIndicator.style.borderLeft = "4px solid #00FF00";
             statusIndicator.style.zIndex = "999";
             statusIndicator.style.pointerEvents = "none";
             document.body.appendChild(statusIndicator);
         }
-        
+
+        // Apply theme color
+        let colorCode = "#00FF00";
+        if (theme === "red") colorCode = "#ff4444";
+        else if (theme === "orange") colorCode = "#ffaa00";
+        else if (theme === "cyan") colorCode = "#00ddff";
+        else if (theme === "gray") colorCode = "#88aacc";
+
+        statusIndicator.style.color = colorCode;
+        statusIndicator.style.borderLeft = `4px solid ${colorCode}`;
         statusIndicator.style.display = "block";
         statusIndicator.innerText = message;
     }

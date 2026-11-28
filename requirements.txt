@@ -1,7 +1,7 @@
-opencv-python==4.8.1.78
-ultralytics==8.0.237
-websockets==12.0
-asyncio-contextmanager>=1.0.0
+opencv-python-headless>=4.8.0.76; sys_platform == 'linux'
+opencv-python>=4.8.0.76; sys_platform != 'linux'
+ultralytics>=8.0.237
+websockets>=12.0
 numpy>=1.24.0,<2.0
 torch>=2.0.0
 torchvision>=0.15.0
